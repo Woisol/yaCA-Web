@@ -1,4 +1,4 @@
-import { Suspense, createContext, isValidElement, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef, type ReactElement, type ReactNode } from 'react';
+import { Suspense, isValidElement, lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef, type ReactElement, type ReactNode } from 'react';
 import { MessagePrimitive, ThreadPrimitive, useMessage } from '@assistant-ui/react';
 import { RotateCcw } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
@@ -39,35 +39,28 @@ const LazySyntaxHighlighter = lazy(async () => {
 });
 
 type ThreadViewProps = {
-  onRewind(index: number): void;
+  onRewind: (index: number) => void;
   busy: boolean;
   messageCount: number;
 };
 
-type ThreadViewContextValue = ThreadViewProps;
-
-const ThreadViewContext = createContext<ThreadViewContextValue | null>(null);
-// const THREAD_MESSAGE_COMPONENTS = { Message: ChatBubble };
-
 export function ThreadView({ onRewind, busy, messageCount }: ThreadViewProps) {
-  const contextValue = useMemo(() => ({ onRewind, busy, messageCount }), [busy, messageCount, onRewind]);
-
   return (
-    <ThreadViewContext.Provider value={contextValue}>
-      <ThreadPrimitive.Root className="thread-root">
-        <ThreadPrimitive.Viewport className="thread-viewport">
-          <ThreadPrimitive.Empty>
-            <div className="empty-thread">
-              <strong>YACA Web ready.</strong>
-              <span>Start a session or resume one from the sidebar.</span>
-            </div>
-          </ThreadPrimitive.Empty>
-          {/* <ThreadPrimitive.Messages components={THREAD_MESSAGE_COMPONENTS} /> */}
-          {/* 26-09-17 证实，并不是 const 解决的重绘。使用 context 才是关键✅ */}
-          <ThreadPrimitive.Messages components={{ Message: ChatBubble }} />
-        </ThreadPrimitive.Viewport>
-      </ThreadPrimitive.Root>
-    </ThreadViewContext.Provider>
+    <ThreadPrimitive.Root className="thread-root">
+      <ThreadPrimitive.Viewport className="thread-viewport">
+        <ThreadPrimitive.Empty>
+          <div className="empty-thread">
+            <strong>YACA Web ready.</strong>
+            <span>Start a session or resume one from the sidebar.</span>
+          </div>
+        </ThreadPrimitive.Empty>
+        {/* 26-09-17 实验：去掉 context，改用 children 直接把 props 传给 ChatBubble，观察 iframe 是否仍被重建 */}
+        <ThreadPrimitive.Messages>
+          {/* 参数就是函数，不能去掉箭头函数（确实也是构造 Message） */}
+          {() => <ChatBubble onRewind={onRewind} busy={busy} messageCount={messageCount} />}
+        </ThreadPrimitive.Messages>
+      </ThreadPrimitive.Viewport>
+    </ThreadPrimitive.Root>
   );
 }
 
@@ -76,16 +69,27 @@ export function ThreadView({ onRewind, busy, messageCount }: ThreadViewProps) {
  * ThreadView 因为流式数据更新时，()=>{} 创建出来的组件虽然类型相同但不是同一个组件，导致 React diff 算法认为需要销毁重构
  * + iframe 的销毁重构是性能灾难，加上 ResizeObserver 事件……
  *
- * 而这里通过 context，切断渲染传递阿巴阿巴，总之更新更精确了
+ * 关键：传给 Messages 的组件类型（ChatBubble）必须引用稳定，React 才会复用而不 unmount/remount。
+ * context 只是「在不破坏 ChatBubble 引用稳定的前提下」把会变的 props 送进去的手段，不是 anti-remount 本身。
  *
- * 没用 React Profiler 是因为可能现在直接 server static dist 或者 dist 没有 sourcemap 的原因 React DevTools Profiler 显示 unsupported。
+ * 呃呃……说是 messages 传参传入的 ()=> 函数引用变导致认为是不同组件……children 的写法就正常都认为是 ChatBubble 组件 type 不变……
+ *
+ * 没用 React Profiler 是因为现在直接 server static dist 或者 dist 没有 sourcemap 的原因 React DevTools Profiler 显示 unsupported。
  *
  * 26-09-09 现在再看其实是因为 ()=>{} 每次都重新执行创建了吧……
+ * 1. 为什么 ()=> 每次引用不同
+ * JS 里函数字面量（箭头函数）每执行一次那一行，就 new 出一个新的函数对象。哪怕源码文本一模一样，=== 比的也是引用，不是内容。所以组件每次渲染重新执行到 (){...}，就得到一个新对象 → prev !== next。
+ * 想稳定只有两条：定义在组件外（模块级），或用 useMemo/useCallback 缓存。
+ * 2. components 和 children 的本质区别
+ * - components={{ Message: X }}：你交出去的是组件类型本身。assistant-ui 直接拿 X 当组件渲染。X 是箭头函数 → 每帧是个新类型 → React 认为“这是另一种组件” → 卸载重建。
+ * - children：你交出去的是一个渲染回调（工厂）。assistant-ui 是调用它，返回一个元素 <ChatBubble .../>。React 真正 diff 的是这个元素，它的 type 是固定的 ChatBubble → 复用，不重建。
+ * 一句话：在 components 路线里，箭头函数就是 type，它变 = type 变 = 灾难；在 children 路线里，箭头函数只是造元素的工厂，工厂换了没关系，只要它造出来的元素 type 没变。
+ *
+ * 26-09-17 实验：改用 children 传参，ChatBubble 仍是模块级稳定引用，验证 iframe 是否依旧不重建。
  */
-function ChatBubble() {
+function ChatBubble({ onRewind, busy, messageCount }: ThreadViewProps) {
   // dTODO 尝试一下不用 context 是否同样解决问题，如果解决那根因就只是 ()=> <ChatBubble ... />
   // 26-09-09 没试但感觉是吧……根因还是 React 重建组件。但如果传参每次都不一样 React 也会重建组件吧
-  const { onRewind, busy, messageCount } = useThreadViewContext();
   const message = useMessage();
   const source = readYacaMessage(message?.metadata.custom.yaca);
   const streaming = message.index === messageCount - 1 && busy && source?.kind === 'assistant';
@@ -103,12 +107,6 @@ function ChatBubble() {
       </MessagePrimitive.If>
     </MessagePrimitive.Root>
   );
-}
-
-function useThreadViewContext(): ThreadViewContextValue {
-  const context = useContext(ThreadViewContext);
-  if (!context) throw new Error('ThreadView context is missing');
-  return context;
 }
 
 function RenderedMessageBubble({ className, text, streaming }: { className: string; text: string; streaming: boolean }) {
