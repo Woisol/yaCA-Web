@@ -47,7 +47,7 @@ type ThreadViewProps = {
 type ThreadViewContextValue = ThreadViewProps;
 
 const ThreadViewContext = createContext<ThreadViewContextValue | null>(null);
-const THREAD_MESSAGE_COMPONENTS = { Message: ChatBubble };
+// const THREAD_MESSAGE_COMPONENTS = { Message: ChatBubble };
 
 export function ThreadView({ onRewind, busy, messageCount }: ThreadViewProps) {
   const contextValue = useMemo(() => ({ onRewind, busy, messageCount }), [busy, messageCount, onRewind]);
@@ -62,7 +62,9 @@ export function ThreadView({ onRewind, busy, messageCount }: ThreadViewProps) {
               <span>Start a session or resume one from the sidebar.</span>
             </div>
           </ThreadPrimitive.Empty>
-          <ThreadPrimitive.Messages components={THREAD_MESSAGE_COMPONENTS} />
+          {/* <ThreadPrimitive.Messages components={THREAD_MESSAGE_COMPONENTS} /> */}
+          {/* 26-09-17 证实，并不是 const 解决的重绘。使用 context 才是关键✅ */}
+          <ThreadPrimitive.Messages components={{ Message: ChatBubble }} />
         </ThreadPrimitive.Viewport>
       </ThreadPrimitive.Root>
     </ThreadViewContext.Provider>
@@ -77,9 +79,12 @@ export function ThreadView({ onRewind, busy, messageCount }: ThreadViewProps) {
  * 而这里通过 context，切断渲染传递阿巴阿巴，总之更新更精确了
  *
  * 没用 React Profiler 是因为可能现在直接 server static dist 或者 dist 没有 sourcemap 的原因 React DevTools Profiler 显示 unsupported。
+ *
+ * 26-09-09 现在再看其实是因为 ()=>{} 每次都重新执行创建了吧……
  */
 function ChatBubble() {
-  // TODO 尝试一下不用 context 是否同样解决问题，如果解决那根因就只是 ()=> MessageBubble
+  // dTODO 尝试一下不用 context 是否同样解决问题，如果解决那根因就只是 ()=> <ChatBubble ... />
+  // 26-09-09 没试但感觉是吧……根因还是 React 重建组件。但如果传参每次都不一样 React 也会重建组件吧
   const { onRewind, busy, messageCount } = useThreadViewContext();
   const message = useMessage();
   const source = readYacaMessage(message?.metadata.custom.yaca);
@@ -206,6 +211,7 @@ function LlmHtmlFrame({ text, streaming }: { text: string; streaming: boolean })
       ref={iframeRef}
       className="message-html-frame"
       sandbox="allow-scripts"
+      // 只传入包含更新逻辑的壳并不再修改，后续内容由 postMessage 传入，避免 iframe 重建
       srcDoc={shell}
       style={{ height }}
       title="HTML preview"

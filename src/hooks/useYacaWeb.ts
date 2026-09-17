@@ -128,6 +128,7 @@ export function useYacaWeb() {
     } else {
       const currentSession = sessions.find((session) => session.id === nextSessionId);
       if (currentSession && shouldRenameSessionFromFirstMessage(currentSession, messages)) {
+        // TODO 考虑引入 llm 重命名……
         const nextName = trimmed.slice(0, 80);
         setSessions((current) => current.map((session) => session.id === nextSessionId ? { ...session, name: nextName } : session));
         try {
@@ -219,8 +220,10 @@ export function useYacaWeb() {
     setPendingToolConfirm(null);
   }, [pendingToolConfirm]);
 
+  //** client 端 ws 处理。~ apps\yaca-web\src\server\ws.ts:63
   function handleWsMessage(message: ServerWsMessage): void {
     if (message.type === 'chat.messages') {
+      // TODO 目前是全量传输😂
       setMessages(message.messages);
       if (message.sessionId) {
         setSessionId(message.sessionId);

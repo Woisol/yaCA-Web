@@ -25,5 +25,5 @@ export function writeSessionRoute(sessionId: string | undefined, mode: 'push' | 
   const nextUrl = `${nextPath}${window.location.search}${window.location.hash}`;
   const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   if (nextUrl === currentUrl) return;
-  window.history[mode === 'replace' ? 'replaceState' : 'pushState']({ sessionId }, '', nextUrl);
+  window.history[mode === 'replace' ? 'replaceState' : 'pushState']({ sessionId }, '' /* MDN: 由于历史原因，该参数存在且不能忽略；传递一个空字符串是安全的，以防将来对该方法进行更改。 */, nextUrl);
 }

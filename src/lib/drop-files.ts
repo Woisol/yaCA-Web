@@ -108,6 +108,7 @@ function joinPromptPrefix(prompt: string, nextText: string): string {
   return nextText.startsWith('\n') ? prompt : `${prompt}\n\n`;
 }
 
+// TODO ……
 function displayPath(file: File): string {
   return file.webkitRelativePath || file.name;
 }
