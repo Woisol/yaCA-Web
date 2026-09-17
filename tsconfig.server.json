@@ -12,7 +12,7 @@
     "rootDir": "src",
     "types": ["node"],
     "paths": {
-      "@woisol-g/yaca/web-runtime.js": ["../../dist/web-runtime.d.ts"]
+      "@woisol-g/yaca/web-runtime.js": ["../../dist/index.d.ts"]
     }
   },
   "include": [
